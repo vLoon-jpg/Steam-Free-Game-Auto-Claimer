@@ -1,0 +1,122 @@
+{
+  "name": "Steam Daily Auto Claimer",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 9 * * *"
+            }
+          ]
+        }
+      },
+      "id": "schedule-trigger-node",
+      "name": "Daily Schedule Trigger",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        200,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "url": "https://store.steampowered.com/search/?maxprice=free&category1=998&specials=1",
+        "options": {}
+      },
+      "id": "fetch-steam-games-node",
+      "name": "Fetch Steam Free Games",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [
+        420,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const html = $input.first().json.data || \"\";\nconst regex = /data-ds-appid=\"(\\d+)\"[^>]*>[\\s\\S]*?<span class=\"title\">([^<]+)<\\/span>/g;\nconst parsedItems = [];\nlet match;\n\nwhile ((match = regex.exec(html)) !== null) {\n  parsedItems.push({\n    app_id: match[1],\n    game_name: match[2].trim()\n  });\n}\n\nreturn parsedItems;"
+      },
+      "id": "parse-app-ids-node",
+      "name": "Extract App IDs & Details",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        640,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://127.0.0.1:8000/claim",
+        "sendBody": true,
+        "specifyBody": "keyval",
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "app_id",
+              "value": "={{ $json.app_id }}"
+            },
+            {
+              "name": "game_name",
+              "value": "={{ $json.game_name }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "post-claim-node",
+      "name": "Trigger Python Claim API",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [
+        860,
+        300
+      ]
+    }
+  ],
+  "connections": {
+    "Daily Schedule Trigger": {
+      "main": [
+        [
+          {
+            "node": "Fetch Steam Free Games",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch Steam Free Games": {
+      "main": [
+        [
+          {
+            "node": "Extract App IDs & Details",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract App IDs & Details": {
+      "main": [
+        [
+          {
+            "node": "Trigger Python Claim API",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "staticData": null,
+  "meta": null,
+  "pinData": {}
+}

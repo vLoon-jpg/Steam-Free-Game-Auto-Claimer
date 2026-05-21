@@ -1,0 +1,24 @@
+# Byte-compiled / optimized / DLL files
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Environments
+.env
+venv/
+ENV/
+env/
+.venv/
+
+# Steam Session & Auth (Sensitive!)
+steam_auth.json
+
+# Local Caching & Data
+claimed_games.json
+
+# Screenshots & Debugging Assets
+*.png
+
+# OS metadata
+.DS_Store
+Thumbs.db
