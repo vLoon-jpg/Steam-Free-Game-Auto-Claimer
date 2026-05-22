@@ -524,9 +524,6 @@ if __name__ == "__main__":
     
     app = QApplication(sys.argv)
     
-    # Enable high DPI scale styling
-    app.setAttribute(Qt.ApplicationAttribute.AA_DontUseHighDpiPixmaps, False)
-    
     main_win = SteamAutoClaimerApp(start_minimized=minimized)
     if not minimized:
         main_win.show()
