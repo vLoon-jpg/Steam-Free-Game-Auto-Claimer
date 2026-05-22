@@ -330,7 +330,7 @@ class SteamAutoClaimerApp(QMainWindow):
         tray_menu = QMenu()
         
         action_restore = QAction("Open Dashboard", self)
-        action_restore.triggered.connect(self.show_normal)
+        action_restore.triggered.connect(self.showNormal)
         
         action_scan = QAction("Run Manual Scan", self)
         action_scan.triggered.connect(self.run_manual_scan)
@@ -348,7 +348,7 @@ class SteamAutoClaimerApp(QMainWindow):
 
     def tray_icon_activated(self, reason):
         if reason == QSystemTrayIcon.ActivationReason.DoubleClick:
-            self.show_normal()
+            self.showNormal()
             self.activateWindow()
 
     def show_tray_message(self, title, message):
@@ -416,19 +416,9 @@ class SteamAutoClaimerApp(QMainWindow):
         self.btn_auth.setEnabled(False)
         self.status_lbl.setText("Status: Authenticating...")
         
-        # Start headed Playwright login window
-        self.auth_dialog = QMessageBox(self)
-        self.auth_dialog.setWindowTitle("Steam Guided Login")
-        self.auth_dialog.setText(
-            "🔑 **Steam Guided Authentication:**\n\n"
-            "1. A browser window will open shortly.\n"
-            "2. Enter your Steam username and password manually.\n"
-            "3. Complete your Steam Guard (2FA) verification.\n\n"
-            "**IMPORTANT**: Once you are fully logged in and view your Steam account store homepage, return to this dialog and click **OK** to save your login session."
-        )
-        self.auth_dialog.setIcon(QMessageBox.Icon.Information)
-        self.auth_dialog.setStandardButtons(QMessageBox.StandardButton.Ok | QMessageBox.StandardButton.Cancel)
-
+        # Thread communication flag
+        self.auth_event = threading.Event()
+        
         # Launch the browser in a separate thread so GUI doesn't freeze
         self.login_thread = threading.Thread(target=self.run_headed_auth_browser, daemon=True)
         self.login_thread.start()
@@ -449,28 +439,50 @@ class SteamAutoClaimerApp(QMainWindow):
                 
                 if not self.auth_browser:
                     logger.error("Failed to launch any headed browser for login.")
-                    self.btn_auth.setEnabled(True)
+                    QTimer.singleShot(0, lambda: self.btn_auth.setEnabled(True))
+                    QTimer.singleShot(0, lambda: self.status_lbl.setText("Status: Idle"))
                     return
                 
                 context = self.auth_browser.new_context()
                 page = context.new_page()
                 page.goto("https://store.steampowered.com/login/")
                 
-                # Show guided modal synchronously on GUI main thread
-                QTimer.singleShot(100, self.wait_for_user_auth_confirm)
+                # Ask the main GUI thread to show the dialog box
+                QTimer.singleShot(100, self.show_auth_dialog_main_thread)
+                
+                # Block here until user acknowledges or cancels the dialog on the main thread
+                self.auth_event.wait()
+                
+                # Clean up active browser
+                try:
+                    self.auth_browser.close()
+                except Exception:
+                    pass
         except Exception as e:
             logger.error(f"Auth browser error: {e}")
+            QTimer.singleShot(0, lambda: self.btn_auth.setEnabled(True))
+            QTimer.singleShot(0, lambda: self.status_lbl.setText("Status: Idle"))
 
-    def wait_for_user_auth_confirm(self):
-        res = self.auth_dialog.exec()
+    def show_auth_dialog_main_thread(self):
+        dialog = QMessageBox(self)
+        dialog.setWindowTitle("Steam Guided Login")
+        dialog.setText(
+            "🔑 **Steam Guided Authentication:**\n\n"
+            "1. A browser window will open shortly.\n"
+            "2. Enter your Steam username and password manually.\n"
+            "3. Complete your Steam Guard (2FA) verification.\n\n"
+            "**IMPORTANT**: Once you are fully logged in and view your Steam account store homepage, return to this dialog and click **OK** to save your login session."
+        )
+        dialog.setIcon(QMessageBox.Icon.Information)
+        dialog.setStandardButtons(QMessageBox.StandardButton.Ok | QMessageBox.StandardButton.Cancel)
+        
+        res = dialog.exec()
         
         if res == QMessageBox.StandardButton.Ok:
-            # Capture storage state
             try:
                 # Save session
                 storage_path = "steam_auth.json"
-                # Access active browser pages context
-                # Get the first page's context to save cookies
+                # Access active browser pages context from the initialized auth_browser
                 page = self.auth_browser.contexts[0].pages[0]
                 page.context.storage_state(path=storage_path)
                 logger.info(f"Steam session cookies successfully captured and written to '{storage_path}'!")
@@ -480,13 +492,10 @@ class SteamAutoClaimerApp(QMainWindow):
                 QMessageBox.critical(self, "Error", f"Failed to save session state:\n{e}")
         else:
             logger.info("Authentication canceled by user.")
-
-        # Cleanup browser
-        try:
-            self.auth_browser.close()
-        except Exception:
-            pass
             
+        # Signal the background thread that it can unblock and close the browser safely
+        self.auth_event.set()
+        
         self.btn_auth.setEnabled(True)
         self.status_lbl.setText("Status: Idle")
 
