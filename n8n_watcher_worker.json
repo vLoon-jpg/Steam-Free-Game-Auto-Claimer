@@ -1,0 +1,47 @@
+{
+  "name": "Twitch Watcher Worker",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "subworkflow-trigger-node",
+      "name": "Execute Workflow Trigger",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1,
+      "position": [200, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://127.0.0.1:8000/watch/twitch",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"game_name\": \"{{ $json.game_name }}\",\n  \"stop_on_complete\": true\n}",
+        "options": {}
+      },
+      "id": "trigger-watcher-node",
+      "name": "Trigger Twitch Watcher",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [440, 300]
+    }
+  ],
+  "connections": {
+    "Execute Workflow Trigger": {
+      "main": [
+        [
+          {
+            "node": "Trigger Twitch Watcher",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "staticData": null,
+  "meta": null,
+  "pinData": {}
+}

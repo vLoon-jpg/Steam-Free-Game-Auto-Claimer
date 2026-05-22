@@ -66,6 +66,7 @@
             }
           ]
         },
+        "onError": "continueRegularOutput",
         "options": {}
       },
       "id": "post-claim-node",
@@ -74,6 +75,53 @@
       "typeVersion": 4.1,
       "position": [
         860,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "type": "string"
+          },
+          "conditions": [
+            {
+              "id": "is-errored",
+              "leftValue": "={{ $json.error }}",
+              "comparison": "notEmpty",
+              "rightValue": ""
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "is-api-down-node",
+      "name": "Is API Down?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        1080,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "YOUR_DISCORD_WEBHOOK_URL",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"embeds\": [\n    {\n      \"title\": \"Steam Auto Claimer - API Down!\",\n      \"description\": \"A free game **{{ $node[\\\"Extract App IDs & Details\\\"].json.game_name }}** (App ID: {{ $node[\\\"Extract App IDs & Details\\\"].json.app_id }}) was discovered, but the Auto Claimer API server is currently offline or unreachable.\",\n      \"color\": 15158332,\n      \"fields\": [\n        {\n          \"name\": \"Game Title\",\n          \"value\": \"{{ $node[\\\"Extract App IDs & Details\\\"].json.game_name }}\",\n          \"inline\": true\n        },\n        {\n          \"name\": \"App ID\",\n          \"value\": \"{{ $node[\\\"Extract App IDs & Details\\\"].json.app_id }}\",\n          \"inline\": true\n        }\n      ],\n      \"footer\": {\n        \"text\": \"Action required: Please run 'python reset.py' to restart server services.\"\n      }\n    }\n  ]\n}",
+        "options": {}
+      },
+      "id": "discord-api-down-node",
+      "name": "Alert Discord (API Down)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [
+        1300,
         300
       ]
     }
@@ -106,6 +154,28 @@
         [
           {
             "node": "Trigger Python Claim API",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Trigger Python Claim API": {
+      "main": [
+        [
+          {
+            "node": "Is API Down?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is API Down?": {
+      "main": [
+        [
+          {
+            "node": "Alert Discord (API Down)",
             "type": "main",
             "index": 0
           }

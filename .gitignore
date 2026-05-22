@@ -1,24 +1,27 @@
-# Byte-compiled / optimized / DLL files
+# Session Auth & Database Credentials (Sensitive!)
+*auth.json
+.env
+
+# Local Databases
+claimed_games.json
+claimed_twitch_drops.json
+
+# Log Files & Dynamic Outputs
+*.log
+twitch_watcher_game_*
+
+# Screenshots & Debugging Assets
+*.png
+
+# Environments
 __pycache__/
 *.py[cod]
 *$py.class
-
-# Environments
-.env
 venv/
 ENV/
 env/
 .venv/
 
-# Steam Session & Auth (Sensitive!)
-steam_auth.json
-
-# Local Caching & Data
-claimed_games.json
-
-# Screenshots & Debugging Assets
-*.png
-
-# OS metadata
+# OS Metadata
 .DS_Store
 Thumbs.db

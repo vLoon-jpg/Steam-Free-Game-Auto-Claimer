@@ -1,0 +1,119 @@
+{
+  "name": "Twitch Campaign Scout Manager",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "hours",
+              "hoursInterval": 2
+            }
+          ]
+        }
+      },
+      "id": "campaign-scout-trigger",
+      "name": "Periodic Campaign Scan",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.1,
+      "position": [200, 300]
+    },
+    {
+      "parameters": {
+        "url": "http://127.0.0.1:8000/health",
+        "options": {}
+      },
+      "id": "fetch-health-node",
+      "name": "Fetch Watcher Health",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [440, 300]
+    },
+    {
+      "parameters": {
+        "url": "http://127.0.0.1:8000/watch/twitch/campaigns",
+        "options": {
+          "timeout": 60000
+        }
+      },
+      "id": "fetch-campaigns-node",
+      "name": "Fetch Active Campaigns",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [680, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Access data from the previous HTTP request nodes directly\nconst health = $('Fetch Watcher Health').first().json;\nconst campaignsData = $('Fetch Active Campaigns').first().json;\n\nconst campaigns = campaignsData.campaigns || [];\nconst activeWatchers = health.twitch_watchers || [];\n\n// Create a set of normalized game names currently being watched\nconst activeWatchedGames = new Set(\n  activeWatchers\n    .filter(w => w.mode === 'game')\n    .map(w => w.game.toLowerCase().trim())\n);\n\nconst campaignsToStart = [];\n\nfor (const c of campaigns) {\n  const gameName = c.game_name;\n  const normalizedGame = gameName.toLowerCase().trim();\n  \n  // Only start a worker if:\n  // 1. The campaign is not completed today (completed === false)\n  // 2. No watcher is currently running for this game category\n  if (!c.completed && !activeWatchedGames.has(normalizedGame)) {\n    campaignsToStart.push({\n      json: {\n        game_name: gameName\n      }\n    });\n  }\n}\n\nreturn campaignsToStart;"
+      },
+      "id": "process-campaigns-node",
+      "name": "Determine Workers to Spawn",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [920, 300]
+    },
+    {
+      "parameters": {
+        "workflowId": "select_watcher_worker_workflow_here",
+        "options": {}
+      },
+      "id": "execute-worker-node",
+      "name": "Start Watcher Worker",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1,
+      "position": [1160, 300]
+    }
+  ],
+  "connections": {
+    "Periodic Campaign Scan": {
+      "main": [
+        [
+          {
+            "node": "Fetch Watcher Health",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch Watcher Health": {
+      "main": [
+        [
+          {
+            "node": "Fetch Active Campaigns",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch Active Campaigns": {
+      "main": [
+        [
+          {
+            "node": "Determine Workers to Spawn",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Determine Workers to Spawn": {
+      "main": [
+        [
+          {
+            "node": "Start Watcher Worker",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "staticData": null,
+  "meta": null,
+  "pinData": {}
+}

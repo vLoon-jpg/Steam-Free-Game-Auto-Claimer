@@ -12,11 +12,27 @@ def main():
     
     with sync_playwright() as p:
         print("Launching Chrome...")
-        # Open in headed mode so the user can interact
-        browser = p.chromium.launch(headless=False)
+        try:
+            print("Attempting to launch native Google Chrome with anti-detection options...")
+            browser = p.chromium.launch(
+                headless=False,
+                channel="chrome",
+                args=["--disable-blink-features=AutomationControlled"]
+            )
+        except Exception:
+            print("Native Chrome not found. Launching bundled Playwright Chromium with stealth options...")
+            browser = p.chromium.launch(
+                headless=False,
+                args=["--disable-blink-features=AutomationControlled"]
+            )
+            
         context = browser.new_context(
+            viewport={"width": 1280, "height": 720},
             user_agent="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
         )
+        
+        # Bypass navigator.webdriver detection
+        context.add_init_script("Object.defineProperty(navigator, 'webdriver', {get: () => undefined})")
         
         page = context.new_page()
         print("Navigating to Steam Login page...")

@@ -1,0 +1,131 @@
+{
+  "name": "Twitch Campaign Scout",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "hours",
+              "hoursInterval": 1
+            }
+          ]
+        }
+      },
+      "id": "campaign-scout-trigger",
+      "name": "Hourly Campaign Scan",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.1,
+      "position": [200, 300]
+    },
+    {
+      "parameters": {
+        "url": "http://127.0.0.1:8000/watch/twitch/campaigns",
+        "options": {
+          "timeout": 60000
+        }
+      },
+      "id": "fetch-campaigns-node",
+      "name": "Fetch Active Campaigns",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [440, 300]
+    },
+    {
+      "parameters": {
+        "url": "http://127.0.0.1:8000/health",
+        "options": {}
+      },
+      "id": "fetch-health-node",
+      "name": "Fetch Watcher Health",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [440, 480]
+    },
+    {
+      "parameters": {
+        "mode": "combine",
+        "mergeByFields": {
+          "values": []
+        },
+        "joinMode": "keepEverything",
+        "outputDataFrom": "both",
+        "options": {}
+      },
+      "id": "merge-results-node",
+      "name": "Merge Campaign + Health",
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3,
+      "position": [680, 380]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Build a formatted Discord embed table from campaign list + health info\nconst campaignData = items[0].json;\nconst healthData = items[1]?.json || {};\n\nconst campaigns = campaignData.campaigns || [];\nconst watcherRunning = healthData.twitch_watcher_running === true;\nconst watcherStatus = watcherRunning ? '✅ RUNNING' : '⚠️ STOPPED';\nconst scannedAt = campaignData.scanned_at\n  ? new Date(campaignData.scanned_at).toLocaleString('en-US', { timeZone: 'UTC', hour12: false })\n  : 'Unknown';\n\n// Sort by days_remaining ascending (soonest-ending first)\ncampaigns.sort((a, b) => {\n  if (a.days_remaining === null) return 1;\n  if (b.days_remaining === null) return -1;\n  return a.days_remaining - b.days_remaining;\n});\n\n// Build campaign table rows\nlet tableLines = [];\nfor (const c of campaigns) {\n  const name = c.game_name.padEnd(20).slice(0, 20);\n  let endInfo = c.end_date || 'Unknown';\n  let urgency = '';\n  if (c.days_remaining === 0) urgency = ' 🔴 ENDS TODAY';\n  else if (c.days_remaining === 1) urgency = ' 🟠 ENDS TOMORROW';\n  else if (c.days_remaining !== null && c.days_remaining <= 3) urgency = ` 🟡 ${c.days_remaining}d left`;\n  tableLines.push(`\\`${name}\\` — ${endInfo}${urgency}`);\n}\n\nconst tableText = tableLines.length > 0\n  ? tableLines.join('\\n')\n  : '_No active drop campaigns found._';\n\n// Color: green if all fine, yellow if ending soon, red if nothing running\nlet color = 3066993; // green\nif (!watcherRunning) color = 15158332; // red\nelse if (campaigns.some(c => c.days_remaining !== null && c.days_remaining <= 1)) color = 15844367; // orange\n\nconst embed = {\n  embeds: [\n    {\n      title: '📋 Twitch Drop Campaigns — Live Status',\n      description: tableText,\n      color: color,\n      fields: [\n        { name: 'Campaigns Found', value: `${campaigns.length}`, inline: true },\n        { name: 'Watcher Status', value: watcherStatus, inline: true },\n        { name: 'Scanned At (UTC)', value: scannedAt, inline: true }\n      ],\n      footer: {\n        text: 'Campaign Scout • Updates every hour'\n      }\n    }\n  ]\n};\n\nreturn [{ json: embed }];"
+      },
+      "id": "build-embed-node",
+      "name": "Build Discord Embed",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [920, 380]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "YOUR_DISCORD_WEBHOOK_URL",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json) }}",
+        "options": {}
+      },
+      "id": "post-discord-node",
+      "name": "Post to Discord",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [1160, 380]
+    }
+  ],
+  "connections": {
+    "Hourly Campaign Scan": {
+      "main": [
+        [
+          { "node": "Fetch Active Campaigns", "type": "main", "index": 0 },
+          { "node": "Fetch Watcher Health", "type": "main", "index": 0 }
+        ]
+      ]
+    },
+    "Fetch Active Campaigns": {
+      "main": [
+        [
+          { "node": "Merge Campaign + Health", "type": "main", "index": 0 }
+        ]
+      ]
+    },
+    "Fetch Watcher Health": {
+      "main": [
+        [
+          { "node": "Merge Campaign + Health", "type": "main", "index": 1 }
+        ]
+      ]
+    },
+    "Merge Campaign + Health": {
+      "main": [
+        [
+          { "node": "Build Discord Embed", "type": "main", "index": 0 }
+        ]
+      ]
+    },
+    "Build Discord Embed": {
+      "main": [
+        [
+          { "node": "Post to Discord", "type": "main", "index": 0 }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "staticData": null,
+  "meta": null,
+  "pinData": {}
+}

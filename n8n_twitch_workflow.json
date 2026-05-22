@@ -1,0 +1,192 @@
+{
+  "name": "Twitch Drops Watchdog",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 15
+            }
+          ]
+        }
+      },
+      "id": "twitch-watchdog-trigger-node",
+      "name": "Twitch Watchdog Trigger",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.1,
+      "position": [200, 300]
+    },
+    {
+      "parameters": {
+        "url": "http://127.0.0.1:8000/health",
+        "options": {}
+      },
+      "id": "check-watcher-health-node",
+      "name": "Check Watcher Health",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [440, 300]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "type": "string"
+          },
+          "conditions": [
+            {
+              "id": "is-not-running",
+              "leftValue": "={{ $json.twitch_watcher_running }}",
+              "comparison": "equals",
+              "rightValue": false
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "is-watcher-running-node",
+      "name": "Is Watcher Stopped?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [680, 300]
+    },
+    {
+      "parameters": {
+        "url": "http://127.0.0.1:8000/watch/twitch/campaigns",
+        "options": {
+          "timeout": 60000
+        }
+      },
+      "id": "fetch-campaigns-node",
+      "name": "Fetch Active Campaigns",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [920, 180]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Check if any campaigns are currently active (have an end date or days_remaining >= 0)\nconst data = items[0].json;\nconst campaigns = data.campaigns || [];\n\n// A campaign is considered \"active now\" if:\n//   - days_remaining is null (unknown end, assume active)\n//   - OR days_remaining >= 0 (still running)\nconst activeCampaigns = campaigns.filter(c =>\n  c.days_remaining === null || c.days_remaining >= 0\n);\n\nconst hasActiveCampaigns = activeCampaigns.length > 0;\n\nreturn [{\n  json: {\n    has_active_campaigns: hasActiveCampaigns,\n    active_count: activeCampaigns.length,\n    campaigns: campaigns\n  }\n}];"
+      },
+      "id": "check-active-campaigns-node",
+      "name": "Are Campaigns Active?",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1160, 180]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "type": "string"
+          },
+          "conditions": [
+            {
+              "id": "has-campaigns",
+              "leftValue": "={{ $json.has_active_campaigns }}",
+              "comparison": "equals",
+              "rightValue": true
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "should-start-watcher-node",
+      "name": "Should Start Watcher?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [1400, 180]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://127.0.0.1:8000/watch/twitch",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "{\n  \"all_campaigns\": true\n}",
+        "options": {}
+      },
+      "id": "trigger-twitch-watcher-node",
+      "name": "Trigger Twitch Watcher",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [1640, 120]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "YOUR_DISCORD_WEBHOOK_URL",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"embeds\": [{\n    \"title\": \"⏸️ Twitch Watcher — Idle\",\n    \"description\": \"No active drop campaigns detected right now. The watcher will stay idle and check again in 15 minutes.\",\n    \"color\": 9807270,\n    \"footer\": { \"text\": \"Twitch Drops Watchdog\" }\n  }]\n}",
+        "options": {}
+      },
+      "id": "notify-no-campaigns-node",
+      "name": "Notify No Campaigns",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [1640, 280]
+    }
+  ],
+  "connections": {
+    "Twitch Watchdog Trigger": {
+      "main": [
+        [
+          { "node": "Check Watcher Health", "type": "main", "index": 0 }
+        ]
+      ]
+    },
+    "Check Watcher Health": {
+      "main": [
+        [
+          { "node": "Is Watcher Stopped?", "type": "main", "index": 0 }
+        ]
+      ]
+    },
+    "Is Watcher Stopped?": {
+      "main": [
+        [
+          { "node": "Fetch Active Campaigns", "type": "main", "index": 0 }
+        ],
+        []
+      ]
+    },
+    "Fetch Active Campaigns": {
+      "main": [
+        [
+          { "node": "Are Campaigns Active?", "type": "main", "index": 0 }
+        ]
+      ]
+    },
+    "Are Campaigns Active?": {
+      "main": [
+        [
+          { "node": "Should Start Watcher?", "type": "main", "index": 0 }
+        ]
+      ]
+    },
+    "Should Start Watcher?": {
+      "main": [
+        [
+          { "node": "Trigger Twitch Watcher", "type": "main", "index": 0 }
+        ],
+        [
+          { "node": "Notify No Campaigns", "type": "main", "index": 0 }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "staticData": null,
+  "meta": null,
+  "pinData": {}
+}
